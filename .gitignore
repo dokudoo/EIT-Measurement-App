@@ -1,0 +1,23 @@
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Measurements
+measurements/
+*.mat
+*.npz
+
+# IDE files
+.spyproject/
+.vscode/
+.idea/
+
+# Environments
+.venv/
+venv/
+env/
+*.egg-info/
+
+# Windows files
+Thumbs.db
+desktop.ini

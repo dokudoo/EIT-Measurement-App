@@ -1,0 +1,10 @@
+{
+    "n_el": 16,
+    "burst_count": 60,
+    "exc_freq": 100000,
+    "framerate": 2.0,
+    "amplitude_ma": 1.0,
+    "inj_skip": 0,
+    "gain": 1,
+    "adc_range": 1
+}
