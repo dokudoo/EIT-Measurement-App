@@ -93,7 +93,7 @@ class DeviceController:
         # sciopy 1.0 configures one injection pattern at a time.  Load the
         # first pattern now; additional patterns are configured sequentially
         # by start_measurement().
-        setup = self._make_setup(config, config.inj_skip_values[0])
+        setup = self._make_setup(config,config.inj_skip,)
 
         self.device.SetMeasurementSetup(setup)
 
@@ -104,7 +104,7 @@ class DeviceController:
     @staticmethod
     def _make_setup(
         config: MeasurementConfiguration,
-        inj_skip: int,
+        inj_skip: int  | list[int],
     ) -> EitMeasurementSetup:
         return EitMeasurementSetup(
             burst_count=config.burst_count,
@@ -146,53 +146,51 @@ class DeviceController:
         self.stop_requested = False
 
         try:
-            results: dict[int, np.ndarray] = {}
-            skips = self.configuration.inj_skip_values
+            raw_data = (self.device.StartStopMeasurement(return_as="pot_mat"))
 
-            for inj_skip in skips:
-                if self.stop_requested:
-                    break
-
-                # The previous run may have finished on another skip value.
-                # Reconfigure whenever the currently loaded pattern differs.
-                if self.setup.inj_skip != inj_skip:
-                    setup = self._make_setup(self.configuration, inj_skip)
-                    self.device.SetMeasurementSetup(setup)
-                    self.setup = setup
-
-                data = self.device.StartStopMeasurement(return_as="pot_mat")
-                results[inj_skip] = self._validate_measurement_data(data)
-
-            if not results:
-                raise RuntimeError("Measurement was stopped before data was received.")
-
-            if len(skips) == 1:
-                return results[skips[0]]
-            return results
+            return self._split_measurement_data(raw_data)
 
         finally:
             self.measurement_running = False
             self.stop_requested = False
 
-    def _validate_measurement_data(self, data) -> np.ndarray:
-        if data is None:
-            raise RuntimeError("The device returned no measurement data.")
+    def _split_measurement_data(self,data,) -> Union[np.ndarray,dict[int, np.ndarray],]:
+            if data is None:
+                raise RuntimeError("The device returned no measurement data.")
 
-        result = np.asarray(data)
-        expected_n_el = self.setup.n_el
-        if result.ndim != 3:
-            raise RuntimeError(
-                f"Unexpected measurement-data shape: {result.shape}. "
-                "Expected a 3-D potential matrix."
-            )
-        if result.shape[0] == 0:
-            raise RuntimeError("No complete measurement frames were received.")
-        if result.shape[1:] != (expected_n_el, expected_n_el):
-            raise RuntimeError(
-                f"Unexpected potential-matrix dimensions: {result.shape}. "
-                f"Expected (*, {expected_n_el}, {expected_n_el})."
-            )
-        return result.astype(np.complex128, copy=False)
+            data = np.asarray(data)
+
+            if data.ndim != 3:
+                raise RuntimeError("Unexpected measurement-data "f"shape: {data.shape}. ""Expected a three-dimensional array.")
+
+            if data.shape[0] == 0:
+                raise RuntimeError("No complete measurement frames were received.")
+
+            n_el = self.configuration.n_el
+
+            inj_skip_values = (self.configuration.inj_skip_values)
+
+            number_of_patterns = (n_el * len(inj_skip_values))
+
+            expected_shape = (number_of_patterns,n_el,)
+
+            if data.shape[1:] != expected_shape:
+                raise RuntimeError("Unexpected measurement-data "f"shape: {data.shape}. ""Expected "f"(*, {number_of_patterns}, "f"{n_el}).")
+
+            data = data.astype(np.complex128,copy=False,)
+
+            if len(inj_skip_values) == 1:
+                return data
+
+            results: dict[int,np.ndarray,] = {}
+
+            for index, inj_skip in enumerate(inj_skip_values):
+                start_index = index * n_el
+                stop_index = (start_index + n_el)
+
+                results[inj_skip] = data[:,start_index:stop_index,:,]
+
+            return results
 
     def stop_measurement(self) -> None:
         """
