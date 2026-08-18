@@ -522,8 +522,22 @@ class ConfigurationDialog(QDialog):
         self.amplitude_input.setValue(
             configuration.amplitude_ma
         )
-        self.injection_skip_input.setValue(
-            configuration.inj_skip
+        if isinstance(
+            configuration.inj_skip,
+            list,
+        ):
+            inj_skip_text = ", ".join(
+                str(value)
+                for value
+                in configuration.inj_skip
+            )
+        else:
+            inj_skip_text = str(
+                configuration.inj_skip
+            )
+
+        self.injection_skip_input.setText(
+            inj_skip_text
         )
         self.gain_input.setValue(
             configuration.gain
